@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
 import path from 'path';
 
@@ -9,19 +10,24 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('🚀 Seeding Neon Postgres via Prisma ORM for Lalitpur CivicPulse...');
 
+  const passHash = bcrypt.hashSync('pass123', 10);
+  const adminHash = bcrypt.hashSync('admin123', 10);
+  const ngoHash = bcrypt.hashSync('ngo123', 10);
+  const vendorHash = bcrypt.hashSync('vendor123', 10);
+
   // 1. Seed Users (POLP compliant roles)
   const citizen1 = await prisma.user.upsert({
     where: { email: 'citizen@lalitpur.gov.np' },
     update: {
       name: 'Aayush Shrestha',
-      passwordHash: 'pass123',
+      passwordHash: passHash,
       role: 'user'
     },
     create: {
       id: 'usr-citizen-1',
       name: 'Aayush Shrestha',
       email: 'citizen@lalitpur.gov.np',
-      passwordHash: 'pass123',
+      passwordHash: passHash,
       role: 'user'
     }
   });
@@ -30,14 +36,14 @@ async function main() {
     where: { email: 'prashant.joshi@gmail.com' },
     update: {
       name: 'Prashant Joshi',
-      passwordHash: 'pass123',
+      passwordHash: passHash,
       role: 'user'
     },
     create: {
       id: 'usr-citizen-2',
       name: 'Prashant Joshi',
       email: 'prashant.joshi@gmail.com',
-      passwordHash: 'pass123',
+      passwordHash: passHash,
       role: 'user'
     }
   });
@@ -46,7 +52,7 @@ async function main() {
     where: { email: 'officer@lalitpur.gov.np' },
     update: {
       name: 'Er. Rajesh Maharjan',
-      passwordHash: 'admin123',
+      passwordHash: adminHash,
       role: 'municipality_admin',
       organizationName: 'Lalitpur Metropolitan Environment Dept',
       registrationNumber: 'GOV-LPT-001'
@@ -55,7 +61,7 @@ async function main() {
       id: 'usr-admin-1',
       name: 'Er. Rajesh Maharjan',
       email: 'officer@lalitpur.gov.np',
-      passwordHash: 'admin123',
+      passwordHash: adminHash,
       role: 'municipality_admin',
       organizationName: 'Lalitpur Metropolitan Environment Dept',
       registrationNumber: 'GOV-LPT-001'
@@ -66,7 +72,7 @@ async function main() {
     where: { email: 'ngo@cleanworld.org' },
     update: {
       name: 'Sujata Thapa',
-      passwordHash: 'ngo123',
+      passwordHash: ngoHash,
       role: 'ngo',
       organizationName: 'Himalayan Climate & Hygiene Alliance',
       registrationNumber: 'NGO-LPT-2026-042'
@@ -75,14 +81,62 @@ async function main() {
       id: 'usr-ngo-1',
       name: 'Sujata Thapa',
       email: 'ngo@cleanworld.org',
-      passwordHash: 'ngo123',
+      passwordHash: ngoHash,
       role: 'ngo',
       organizationName: 'Himalayan Climate & Hygiene Alliance',
       registrationNumber: 'NGO-LPT-2026-042'
     }
   });
 
-  console.log('✅ Users seeded:', { citizen1: citizen1.email, citizen2: citizen2.email, admin: admin.email, ngo: ngo.email });
+  const superadmin = await prisma.user.upsert({
+    where: { id: 'usr-superadmin-1' },
+    update: {
+      name: 'System Administrator',
+      email: 'superadmin@publiccare.np',
+      passwordHash: adminHash,
+      role: 'superadmin',
+      organizationName: 'PublicCare Platform',
+      registrationNumber: 'SYS-001'
+    },
+    create: {
+      id: 'usr-superadmin-1',
+      name: 'System Administrator',
+      email: 'superadmin@publiccare.np',
+      passwordHash: adminHash,
+      role: 'superadmin',
+      organizationName: 'PublicCare Platform',
+      registrationNumber: 'SYS-001'
+    }
+  });
+
+  const vendor = await prisma.user.upsert({
+    where: { email: 'vendor@cleanlalitpur.com' },
+    update: {
+      name: 'Ram Shrestha',
+      passwordHash: vendorHash,
+      role: 'vendor',
+      organizationName: 'Clean Lalitpur Pvt Ltd',
+      registrationNumber: 'VND-LPT-001'
+    },
+    create: {
+      id: 'usr-vendor-1',
+      name: 'Ram Shrestha',
+      email: 'vendor@cleanlalitpur.com',
+      passwordHash: vendorHash,
+      role: 'vendor',
+      organizationName: 'Clean Lalitpur Pvt Ltd',
+      registrationNumber: 'VND-LPT-001'
+    }
+  });
+
+  console.log('✅ Users seeded:', { 
+    citizen1: citizen1.email, 
+    citizen2: citizen2.email, 
+    admin: admin.email, 
+    ngo: ngo.email,
+    superadmin: superadmin.email,
+    vendor: vendor.email
+  });
 
   // 2. Seed Lalitpur Specific Civic Issues
   const issuesData = [

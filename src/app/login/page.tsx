@@ -37,6 +37,10 @@ export default function LoginPage() {
         router.push('/admin');
       } else if (data.user.role === 'ngo') {
         router.push('/ngo-portal');
+      } else if (data.user.role === 'superadmin') {
+        router.push('/superadmin');
+      } else if (data.user.role === 'vendor') {
+        router.push('/vendor');
       } else {
         router.push('/');
       }
@@ -118,6 +122,55 @@ export default function LoginPage() {
                 </>
               )}
             </button>
+
+            {/* Quick Demo Accounts */}
+            <div className="mt-2 pt-4 border-t border-[#EFE9DC]">
+              <p className="text-[11px] font-semibold text-[#59524A] mb-2 uppercase tracking-[0.04em] text-center">
+                Demo Accounts (Click to Autofill)
+              </p>
+              <div className="grid grid-cols-2 gap-2 text-[12px]">
+                <button
+                  type="button"
+                  onClick={() => { setEmail('officer@lalitpur.gov.np'); setPassword('admin123'); }}
+                  className="px-2.5 py-2 rounded-[6px] border border-[#D6CFC0] bg-[#FAF8F4] hover:bg-[#EFE9DC] text-left transition-colors cursor-pointer"
+                >
+                  <span className="font-semibold block text-[#0F6E64]">Admin</span>
+                  <span className="text-[10px] text-[#59524A] truncate block">officer@lalitpur.gov.np</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setEmail('citizen@lalitpur.gov.np'); setPassword('pass123'); }}
+                  className="px-2.5 py-2 rounded-[6px] border border-[#D6CFC0] bg-[#FAF8F4] hover:bg-[#EFE9DC] text-left transition-colors cursor-pointer"
+                >
+                  <span className="font-semibold block text-[#0F6E64]">Citizen</span>
+                  <span className="text-[10px] text-[#59524A] truncate block">citizen@lalitpur.gov.np</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setEmail('ngo@cleanworld.org'); setPassword('ngo123'); }}
+                  className="px-2.5 py-2 rounded-[6px] border border-[#D6CFC0] bg-[#FAF8F4] hover:bg-[#EFE9DC] text-left transition-colors cursor-pointer"
+                >
+                  <span className="font-semibold block text-[#0F6E64]">NGO</span>
+                  <span className="text-[10px] text-[#59524A] truncate block">ngo@cleanworld.org</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setEmail('vendor@cleanlalitpur.com'); setPassword('vendor123'); }}
+                  className="px-2.5 py-2 rounded-[6px] border border-[#D6CFC0] bg-[#FAF8F4] hover:bg-[#EFE9DC] text-left transition-colors cursor-pointer"
+                >
+                  <span className="font-semibold block text-[#0F6E64]">Vendor</span>
+                  <span className="text-[10px] text-[#59524A] truncate block">vendor@cleanlalitpur.com</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setEmail('superadmin@PublicCare.np'); setPassword('admin123'); }}
+                  className="col-span-2 px-2.5 py-2 rounded-[6px] border border-[#D6CFC0] bg-[#FAF8F4] hover:bg-[#EFE9DC] text-left transition-colors cursor-pointer"
+                >
+                  <span className="font-semibold block text-[#0F6E64]">Superadmin</span>
+                  <span className="text-[10px] text-[#59524A] truncate block">superadmin@PublicCare.np</span>
+                </button>
+              </div>
+            </div>
           </form>
 
           <div className="mt-[32px] pt-[32px] border-t border-[#D6CFC0] text-center flex flex-col gap-[12px]">

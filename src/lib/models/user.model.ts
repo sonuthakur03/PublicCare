@@ -17,9 +17,23 @@ export const UserModel = {
 
   async findByEmail(email: string): Promise<(User & { passwordHash: string }) | null> {
     try {
-      const found = await prisma.user.findUnique({
-        where: { email: email.toLowerCase() }
+      const normalized = email.toLowerCase().trim();
+      let found = await prisma.user.findFirst({
+        where: { email: { equals: normalized, mode: 'insensitive' } }
       });
+
+      // Handle superadmin email alias between publiccare.np and civicpulse.np
+      if (!found && normalized.includes('superadmin@')) {
+        found = await prisma.user.findFirst({
+          where: {
+            OR: [
+              { email: { equals: 'superadmin@publiccare.np', mode: 'insensitive' } },
+              { email: { equals: 'superadmin@civicpulse.np', mode: 'insensitive' } }
+            ]
+          }
+        });
+      }
+
       if (!found) return null;
       return {
         ...this.toType(found),
@@ -127,6 +141,17 @@ export const UserModel = {
       data: { role: newRole }
     });
     return this.toType(updated);
+  },
+
+  async updatePasswordHash(userId: string, newHash: string): Promise<void> {
+    try {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { passwordHash: newHash }
+      });
+    } catch (err) {
+      console.warn('Failed to update password hash:', err);
+    }
   },
 
   async delete(userId: string): Promise<boolean> {

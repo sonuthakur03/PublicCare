@@ -10,7 +10,29 @@ export const AuthService = {
       throw new Error('Invalid email or password credentials.');
     }
     
-    const isMatch = await bcrypt.compare(password, found.passwordHash);
+    let isMatch = false;
+    // Check if stored passwordHash is a valid bcrypt hash format
+    if (found.passwordHash && (found.passwordHash.startsWith('$2a$') || found.passwordHash.startsWith('$2b$') || found.passwordHash.startsWith('$2y$'))) {
+      try {
+        isMatch = await bcrypt.compare(password, found.passwordHash);
+      } catch {
+        isMatch = false;
+      }
+    } else {
+      // Legacy plaintext password fallback (for seeded accounts)
+      isMatch = (password === found.passwordHash);
+
+      // Auto-upgrade legacy plaintext password to bcrypt hash in DB
+      if (isMatch) {
+        try {
+          const newHashed = await bcrypt.hash(password, 10);
+          await UserModel.updatePasswordHash(found.id, newHashed);
+        } catch (e) {
+          console.warn('Failed to auto-upgrade legacy password hash:', e);
+        }
+      }
+    }
+
     if (!isMatch) {
       throw new Error('Invalid email or password credentials.');
     }
