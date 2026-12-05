@@ -1,19 +1,13 @@
-import { PrismaClient } from '@prisma/client';
-import dotenv from 'dotenv';
-import path from 'path';
-
-dotenv.config({ path: path.resolve(process.cwd(), '.env') });
-
-const prisma = new PrismaClient();
+import 'dotenv/config';
+import { pathToFileURL } from 'node:url';
+import { prisma } from '../src/lib/prisma';
 
 export async function runPrismaTest(): Promise<boolean> {
   console.log('\n--- 🧪 TEST 1: Prisma DB ChatMessage Schema & Instance Connection ---');
   try {
-    // 1. Test database connection
     await prisma.$connect();
     console.log('✅ Connected to Neon Postgres database via Prisma ORM.');
 
-    // 2. Fetch or create a test user
     let user = await prisma.user.findFirst();
     if (!user) {
       user = await prisma.user.create({
@@ -21,15 +15,14 @@ export async function runPrismaTest(): Promise<boolean> {
           name: 'Test Citizen',
           email: `test_${Date.now()}@lalitpur.gov.np`,
           passwordHash: 'hashed_password_123',
-          role: 'user'
-        }
+          role: 'user',
+        },
       });
       console.log('✅ Created test user:', user.email);
     } else {
       console.log('✅ Found existing database user:', user.email);
     }
 
-    // 3. Create a test ChatMessage record in Prisma DB
     const testRoomKey = `room:test_geo_27.67_85.33`;
     const createdMsg = await prisma.chatMessage.create({
       data: {
@@ -40,21 +33,20 @@ export async function runPrismaTest(): Promise<boolean> {
         roomKey: testRoomKey,
         ipSubnet: '192.168.1.0/24',
         locationLat: 27.6727,
-        locationLng: 85.3253
-      }
+        locationLng: 85.3253,
+      },
     });
 
     console.log('✅ Successfully created ChatMessage record in Postgres DB:', {
       id: createdMsg.id,
       text: createdMsg.text,
       roomKey: createdMsg.roomKey,
-      location: `${createdMsg.locationLat}, ${createdMsg.locationLng}`
+      location: `${createdMsg.locationLat}, ${createdMsg.locationLng}`,
     });
 
-    // 4. Query ChatMessage back from DB
     const fetchedMsg = await prisma.chatMessage.findUnique({
       where: { id: createdMsg.id },
-      include: { user: true }
+      include: { user: true },
     });
 
     if (!fetchedMsg) {
@@ -63,10 +55,9 @@ export async function runPrismaTest(): Promise<boolean> {
 
     console.log('✅ Verified DB retrieval and user relation mapping:', {
       id: fetchedMsg.id,
-      userName: fetchedMsg.user?.name || 'Anonymous'
+      userName: fetchedMsg.user?.name || 'Anonymous',
     });
 
-    // Clean up test message
     await prisma.chatMessage.delete({ where: { id: createdMsg.id } });
     console.log('🧹 Cleaned up test ChatMessage record.');
 
@@ -80,6 +71,6 @@ export async function runPrismaTest(): Promise<boolean> {
   }
 }
 
-if (require.main === module) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   runPrismaTest().then((pass) => process.exit(pass ? 0 : 1));
 }

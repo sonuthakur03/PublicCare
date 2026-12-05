@@ -1,29 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { verifyToken } from '@/lib/jwt';
-import { User } from '@/types';
-
-function getAuthenticatedUser(request: NextRequest): User | null {
-  const token = request.cookies.get('cp_access_token')?.value || 
-                request.headers.get('authorization')?.replace('Bearer ', '');
-  if (!token) return null;
-  
-  const payload = verifyToken(token);
-  if (!payload) return null;
-
-  return {
-    id: payload.userId,
-    name: payload.name,
-    email: payload.email,
-    role: payload.role as any,
-    createdAt: new Date().toISOString()
-  };
-}
+import { getAuthenticatedUser } from '@/lib/api-auth';
 
 // POST /api/v1/upvote - POLP Enforcement: Requires authenticated user session
 export async function POST(request: NextRequest) {
   try {
-    const currentUser = getAuthenticatedUser(request);
+    const currentUser = await getAuthenticatedUser(request);
     if (!currentUser) {
       return NextResponse.json(
         { error: 'UNAUTHORIZED: You must be signed in to upvote civic issues.' },

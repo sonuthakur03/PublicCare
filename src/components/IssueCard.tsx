@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Issue } from '@/types';
 import { ThumbsUp, MapPin, Calendar, AlertTriangle, CheckCircle2, Clock, Share2, Flame, Check, ExternalLink } from 'lucide-react';
 import StatusChip from '@/components/StatusChip';
+import AssignedVendorProgress from '@/components/AssignedVendorProgress';
 
 interface IssueCardProps {
   issue: Issue;
@@ -142,6 +143,8 @@ export default function IssueCard({ issue, onUpvote, isSelected = false, onSelec
           </div>
         </div>
       </div>
+
+      {issue.assignedTender && <AssignedVendorProgress assignment={issue.assignedTender} />}
 
       {/* Footer Upvote & Action Bar */}
       <div className="mt-5 pt-4 flex items-center justify-between gap-3" style={{ borderTop: '1px solid #D6CFC0' }}>

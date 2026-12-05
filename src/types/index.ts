@@ -49,6 +49,7 @@ export interface Issue {
   reporterContact?: string;
   hasVotedByCurrentUser?: boolean;
   tenders?: Tender[];
+  assignedTender?: PublicAssignedTender;
 }
 
 export interface IssueVote {
@@ -98,7 +99,7 @@ export interface Vendor {
 
 // ─── Ad Types ────────────────────────────────────────
 
-export type AdPlacement = 'FEED' | 'SIDEBAR' | 'BANNER';
+export type AdPlacement = 'FEED' | 'SIDEBAR' | 'BANNER' | 'ALL';
 
 export interface Ad {
   id: string;
@@ -120,7 +121,24 @@ export interface Ad {
 
 // ─── Tender Types ────────────────────────────────────────
 
-export type TenderStatus = 'SUBMITTED' | 'ACCEPTED' | 'REJECTED' | 'COMPLETED';
+export type TenderStatus =
+  | 'SUBMITTED'
+  | 'ACCEPTED'
+  | 'IN_PROGRESS'
+  | 'COMPLETION_SUBMITTED'
+  | 'REJECTED'
+  | 'COMPLETED';
+
+export interface PublicAssignedTender {
+  vendorName: string;
+  vendorBusinessType: VendorBusinessType;
+  status: Extract<TenderStatus, 'ACCEPTED' | 'IN_PROGRESS' | 'COMPLETION_SUBMITTED' | 'COMPLETED'>;
+  estimatedDays: number;
+  workStartedAt?: string;
+  progressNotes?: string;
+  progressUpdatedAt?: string;
+  completedAt?: string;
+}
 
 export interface Tender {
   id: string;
@@ -133,6 +151,10 @@ export interface Tender {
   submittedAt: string;
   respondedAt?: string;
   responseNotes?: string;
+  workStartedAt?: string;
+  progressNotes?: string;
+  progressUpdatedAt?: string;
+  completedAt?: string;
   vendor?: Pick<Vendor, 'id' | 'companyName' | 'businessType' | 'contactPhone' | 'logoUrl'>;
   issue?: Pick<Issue, 'id' | 'title' | 'category' | 'status' | 'address'>;
 }

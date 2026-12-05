@@ -1,35 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { verifyToken } from '@/lib/jwt';
-import { IssueStatus, User } from '@/types';
+import { authorize } from '@/lib/api-auth';
+import { IssueStatus } from '@/types';
 
-function getAuthenticatedUser(request: NextRequest): User | null {
-  const token = request.cookies.get('cp_access_token')?.value || 
-                request.headers.get('authorization')?.replace('Bearer ', '');
-  if (!token) return null;
-  
-  const payload = verifyToken(token);
-  if (!payload) return null;
-
-  return {
-    id: payload.userId,
-    name: payload.name,
-    email: payload.email,
-    role: payload.role as any,
-    createdAt: new Date().toISOString()
-  };
-}
+const VALID_STATUSES: IssueStatus[] = ['REPORTED', 'CRITICAL', 'IN_PROGRESS', 'RESOLVED'];
 
 // POST /api/v1/admin/status - POLP Enforcement: Requires municipality_admin role
 export async function POST(request: NextRequest) {
   try {
-    const currentUser = getAuthenticatedUser(request);
-    if (!currentUser || currentUser.role !== 'municipality_admin') {
-      return NextResponse.json(
-        { error: 'FORBIDDEN: Only authorized Sanitation Officers (municipality_admin) can update workorders.' },
-        { status: 403 }
-      );
-    }
+    const auth = await authorize(request, ['admin', 'municipality_admin']);
+    if (!auth.user) return auth.error;
 
     const body = await request.json();
     const { issueId, status, notes } = body;
@@ -38,7 +18,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'issueId and status are required' }, { status: 400 });
     }
 
-    const updatedIssue = await db.updateIssueStatus(currentUser, issueId, status as IssueStatus, notes);
+    if (!VALID_STATUSES.includes(status)) {
+      return NextResponse.json({ error: 'Invalid issue status.' }, { status: 400 });
+    }
+
+    const updatedIssue = await db.updateIssueStatus(auth.user, issueId, status as IssueStatus, notes);
 
     return NextResponse.json({
       success: true,

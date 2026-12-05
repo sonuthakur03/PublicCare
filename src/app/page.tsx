@@ -9,14 +9,14 @@ import AdCard from '@/components/AdCard';
 import LocationAccessBadge from '@/components/LocationAccessBadge';
 import NearbyChatWidget from '@/components/NearbyChatWidget';
 import PageLoadingScreen from '@/components/PageLoadingScreen';
-import { Issue, IssueCategory, IssueStatus, StatsSummary, User } from '@/types';
+import { Ad, Issue, IssueCategory, IssueStatus, StatsSummary, User } from '@/types';
 import { Search, Filter, AlertTriangle, ShieldCheck, Flame, Layers, Sparkles, RefreshCw, PlusCircle, MapPin, ThumbsUp, Building2, ChevronRight } from 'lucide-react';
 
 export default function Home() {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [stats, setStats] = useState<StatsSummary | null>(null);
   const [loading, setLoading] = useState(true);
-  const [ads, setAds] = useState<any[]>([]);
+  const [ads, setAds] = useState<Ad[]>([]);
   const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
@@ -69,22 +69,29 @@ export default function Home() {
         setIssues(data.data);
         setStats(data.stats);
       }
-
-      try {
-        const adsRes = await fetch('/api/v1/ads?placement=FEED&active=true');
-        const adsData = await adsRes.json();
-        if (adsData.success) {
-          setAds(adsData.data);
-        }
-      } catch (e) {
-        console.error('Failed to load ads', e);
-      }
     } catch (err) {
       console.error('Failed to load Lalitpur issues', err);
     } finally {
       setLoading(false);
     }
   };
+
+  const fetchAds = async () => {
+    try {
+      const res = await fetch('/api/v1/ads?active=true');
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to load community ads.');
+      }
+      setAds(Array.isArray(data.data) ? data.data : []);
+    } catch (err) {
+      console.error('Failed to load community ads', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchAds();
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -124,6 +131,9 @@ export default function Home() {
     { label: 'Illegal Dumping', value: 'ILLEGAL_DUMPING' },
     { label: 'Public Toilet', value: 'PUBLIC_TOILET' },
   ];
+  const bannerAds = ads.filter(ad => ad.placement === 'BANNER' || ad.placement === 'ALL');
+  const feedAds = ads.filter(ad => ad.placement === 'FEED' || ad.placement === 'ALL');
+  const sidebarAds = ads.filter(ad => ad.placement === 'SIDEBAR' || ad.placement === 'ALL');
 
   if (authLoading) {
     return <PageLoadingScreen isLoading={true} subtitle="Loading your civic dashboard…" />;
@@ -152,6 +162,17 @@ export default function Home() {
               </Link>
             </div>
           </section>
+
+          {ads.length > 0 && (
+            <section style={{ padding: '0 1rem 3rem', maxWidth: '80rem', margin: '0 auto', width: '100%' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.75rem', fontWeight: 700, color: '#211D17', marginBottom: '1rem' }}>
+                Community sponsors
+              </h2>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem' }}>
+                {ads.map(ad => <AdCard key={ad.id} ad={ad} />)}
+              </div>
+            </section>
+          )}
 
           {/* Features Section */}
           <section style={{ padding: '4rem 1rem', maxWidth: '80rem', margin: '0 auto' }}>
@@ -412,36 +433,42 @@ export default function Home() {
                 </button>
               </div>
 
-              <div>
-                {loading ? (
-                  <div style={{ padding: '6rem 0', textAlign: 'center', color: '#7A7266', fontSize: '1.125rem' }}>Loading Lalitpur community feed...</div>
-                ) : issues.length === 0 ? (
-                  <div style={{ padding: '6rem 0', textAlign: 'center', color: '#7A7266', fontSize: '1.125rem' }}>No issues match the selected filters.</div>
-                ) : (
-                  <div style={{ display: 'grid', gridTemplateColumns: ads.length > 0 ? '1fr 280px' : '1fr', gap: '2rem' }}>
-                    {/* Main Feed - wider issue cards */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                      {issues.map(issue => (
-                        <IssueCard
-                          key={issue.id}
-                          issue={issue}
-                          onUpvote={handleUpvote}
-                          isSelected={selectedIssueId === issue.id}
-                          onSelect={() => setSelectedIssueId(issue.id)}
-                        />
-                      ))}
-                    </div>
-                    
-                    {/* Ads Sidebar - thinner */}
-                    {ads.length > 0 && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', position: 'sticky', top: '5rem', alignSelf: 'start', maxHeight: 'calc(100vh - 6rem)', overflowY: 'auto' }}>
-                        <h4 style={{ fontSize: '0.8rem', fontWeight: 700, color: '#59524A', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Sponsored</h4>
-                        {ads.map(ad => (
-                          <AdCard key={ad.id} ad={ad} />
-                        ))}
-                      </div>
-                    )}
-                  </div>
+              {bannerAds.length > 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+                  {bannerAds.map(ad => <AdCard key={`banner-${ad.id}`} ad={ad} />)}
+                </div>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: sidebarAds.length > 0 ? 'minmax(0, 1fr) 280px' : '1fr', gap: '2rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', minWidth: 0 }}>
+                  {feedAds.length > 0 && (
+                    <section style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                      <h3 style={{ fontSize: '0.8rem', fontWeight: 700, color: '#59524A', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Sponsored in the news feed</h3>
+                      {feedAds.map(ad => <AdCard key={`feed-${ad.id}`} ad={ad} />)}
+                    </section>
+                  )}
+                  {loading ? (
+                    <div style={{ padding: '6rem 0', textAlign: 'center', color: '#7A7266', fontSize: '1.125rem' }}>Loading Lalitpur community feed...</div>
+                  ) : issues.length === 0 ? (
+                    <div style={{ padding: '6rem 0', textAlign: 'center', color: '#7A7266', fontSize: '1.125rem' }}>No issues match the selected filters.</div>
+                  ) : (
+                    issues.map(issue => (
+                      <IssueCard
+                        key={issue.id}
+                        issue={issue}
+                        onUpvote={handleUpvote}
+                        isSelected={selectedIssueId === issue.id}
+                        onSelect={() => setSelectedIssueId(issue.id)}
+                      />
+                    ))
+                  )}
+                </div>
+
+                {sidebarAds.length > 0 && (
+                  <aside style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', position: 'sticky', top: '5rem', alignSelf: 'start', maxHeight: 'calc(100vh - 6rem)', overflowY: 'auto' }}>
+                    <h3 style={{ fontSize: '0.8rem', fontWeight: 700, color: '#59524A', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Sponsored sidebar</h3>
+                    {sidebarAds.map(ad => <AdCard key={`sidebar-${ad.id}`} ad={ad} />)}
+                  </aside>
                 )}
               </div>
 

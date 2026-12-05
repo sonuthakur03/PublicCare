@@ -11,7 +11,7 @@ export default function StatusChip({ status }: StatusChipProps) {
   let bg = '#EFE9DC';
   let text = '#59524A';
   let Icon = null;
-  let label = status.replace(/_/g, ' ');
+  const label = status.replace(/_/g, ' ');
 
   switch (status) {
     case 'CRITICAL':

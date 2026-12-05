@@ -364,14 +364,16 @@ npm run dev
 * **Web Application**: Accessible at `http://localhost:3000`
 * **WebSocket Chat Server**: Active at `ws://localhost:3001`
 
-### 6. Default Demo Accounts (From Seed)
-| Role | Email | Password | Description |
-| :--- | :--- | :--- | :--- |
-| **Citizen** | `citizen@lalitpur.gov.np` | `pass123` | Aayush Shrestha (Ward 16, Patan) |
-| **Municipality Admin** | `officer@lalitpur.gov.np` | `admin123` | Er. Rajesh Maharjan (Environment Dept) |
-| **NGO Partner** | `ngo@cleanworld.org` | `ngo123` | Sujata Thapa (Himalayan Climate Alliance) |
-| **Vendor Contractor** | `vendor@cleanlalitpur.com` | *(Register via `/register/vendor`)* | Clean Lalitpur Pvt Ltd |
-| **Superadmin** | `superadmin@PublicCare.np` | `admin123` | System Administrator |
+### 6. Bootstrap & Demo Accounts (Configured via `.env`)
+Passwords are no longer stored in source. Set the `SUPERADMIN_*`, `MUNICIPAL_ADMIN_*`, `NGO_*`, `CITIZEN_*`, and `VENDOR_*` variables in `.env`, then run `npm run db:seed`. Set `SEED_DEMO_DATA=false` in production to seed only the superadmin bootstrap account.
+
+| Role | Email Variable | Password Variable |
+| :--- | :--- | :--- |
+| **Citizen** | `CITIZEN_EMAIL` | `CITIZEN_PASSWORD` |
+| **Municipality Admin** | `MUNICIPAL_ADMIN_EMAIL` | `MUNICIPAL_ADMIN_PASSWORD` |
+| **NGO Partner** | `NGO_EMAIL` | `NGO_PASSWORD` |
+| **Vendor Contractor** | `VENDOR_EMAIL` | `VENDOR_PASSWORD` |
+| **Superadmin** | `SUPERADMIN_EMAIL` | `SUPERADMIN_PASSWORD` |
 
 ---
 

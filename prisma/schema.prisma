@@ -1,10 +1,10 @@
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model User {
@@ -44,7 +44,7 @@ model Issue {
   reporterName    String?     @map("reporter_name")
   reporterContact String?     @map("reporter_contact")
   votes           IssueVote[]
-  user            User?       @relation(fields: [userId], references: [id])
+  user            User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
   tenders         Tender[]
 
   @@index([status])
@@ -92,10 +92,8 @@ model ChatMessage {
   locationLat Float?   @map("location_lat")
   locationLng Float?   @map("location_lng")
   createdAt   DateTime @default(now()) @map("created_at")
-  user        User?    @relation(fields: [userId], references: [id])
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  @@index([roomKey])
-  @@index([createdAt])
   @@index([createdAt], map: "idx_chat_created")
   @@index([roomKey], map: "idx_chat_room")
   @@map("chat_messages")
@@ -121,8 +119,6 @@ model Vendor {
   tenders       Tender[]
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([businessType])
-  @@index([isApproved])
   @@index([isApproved], map: "idx_vendors_approved")
   @@index([businessType], map: "idx_vendors_business_type")
   @@map("vendors")
@@ -145,9 +141,6 @@ model Ad {
   createdAt   DateTime  @default(now()) @map("created_at")
   vendor      Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
 
-  @@index([placement])
-  @@index([isActive])
-  @@index([isApproved])
   @@index([isActive], map: "idx_ads_active")
   @@index([isApproved], map: "idx_ads_approved")
   @@index([placement], map: "idx_ads_placement")
@@ -165,12 +158,13 @@ model Tender {
   submittedAt      DateTime  @default(now()) @map("submitted_at")
   respondedAt      DateTime? @map("responded_at")
   responseNotes    String?   @map("response_notes")
+  workStartedAt    DateTime? @map("work_started_at")
+  progressNotes    String?   @map("progress_notes")
+  progressUpdatedAt DateTime? @map("progress_updated_at")
+  completedAt      DateTime? @map("completed_at")
   issue            Issue     @relation(fields: [issueId], references: [id], onDelete: Cascade)
   vendor           Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
 
-  @@index([status])
-  @@index([issueId])
-  @@index([vendorId])
   @@index([issueId], map: "idx_tenders_issue")
   @@index([status], map: "idx_tenders_status")
   @@index([vendorId], map: "idx_tenders_vendor")

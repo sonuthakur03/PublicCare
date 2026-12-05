@@ -1,5 +1,4 @@
-import { spawn, ChildProcess } from 'child_process';
-import path from 'path';
+import { spawn, ChildProcess } from 'node:child_process';
 import { runPrismaTest } from './test-prisma';
 import { runCloudinaryTest } from './test-cloudinary';
 import { runWebSocketTest } from './test-websocket';
@@ -14,10 +13,10 @@ async function main() {
   try {
     // 1. Launch WebSocket server for test execution
     console.log('📡 Starting background WebSocket server (ws://localhost:3001)...');
-    wsProcess = spawn('npx', ['tsx', 'server/ws-server.ts'], {
+    wsProcess = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['tsx', 'server/ws-server.ts'], {
       cwd: process.cwd(),
       stdio: 'pipe',
-      shell: true
+      shell: false
     });
 
     // Wait 2 seconds for WS server to boot

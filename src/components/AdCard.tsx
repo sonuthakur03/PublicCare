@@ -2,19 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { ExternalLink } from 'lucide-react';
-
-export interface Ad {
-  id: string;
-  title: string;
-  description: string;
-  imageUrl?: string;
-  linkUrl: string;
-  vendor: {
-    companyName: string;
-    businessType?: string;
-    logoUrl?: string;
-  };
-}
+import { Ad } from '@/types';
 
 interface AdCardProps {
   ad: Ad;
@@ -25,16 +13,16 @@ export default function AdCard({ ad, onAdClick }: AdCardProps) {
   useEffect(() => {
     // Track impression
     fetch(`/api/v1/ads/${ad.id}`, {
-      method: 'PATCH',
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'IMPRESSION' })
     }).catch(err => console.error('Impression tracking failed', err));
   }, [ad.id]);
 
-  const handleClick = (e: React.MouseEvent) => {
+  const handleClick = () => {
     // Track click
     fetch(`/api/v1/ads/${ad.id}`, {
-      method: 'PATCH',
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'CLICK' })
     }).catch(err => console.error('Click tracking failed', err));
@@ -58,7 +46,7 @@ export default function AdCard({ ad, onAdClick }: AdCardProps) {
         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#6B5B95] text-[#FFFFFF]">
           Sponsored
         </span>
-        {ad.vendor.businessType && (
+        {ad.vendor?.businessType && (
           <span className="text-[11px] font-semibold text-[#59524A] uppercase">
             {ad.vendor.businessType.replace(/_/g, ' ')}
           </span>
@@ -85,29 +73,33 @@ export default function AdCard({ ad, onAdClick }: AdCardProps) {
       )}
 
       <div className="mt-auto">
-        <a 
-          href={ad.linkUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={handleClick}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-[#0F6E64] hover:bg-[#14837A] text-[#FFFFFF] rounded-[6px] font-semibold text-[13px] transition-colors mb-4"
-        >
-          <span>Learn More</span>
-          <ExternalLink className="w-4 h-4" />
-        </a>
+        {ad.linkUrl && (
+          <a
+            href={ad.linkUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={handleClick}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-[#0F6E64] hover:bg-[#14837A] text-[#FFFFFF] rounded-[6px] font-semibold text-[13px] transition-colors mb-4"
+          >
+            <span>Learn More</span>
+            <ExternalLink className="w-4 h-4" />
+          </a>
+        )}
 
-        <div className="flex items-center gap-2 pt-3 border-t border-[#D6CFC0]">
-          {ad.vendor.logoUrl ? (
-            <img src={ad.vendor.logoUrl} alt={ad.vendor.companyName} className="w-6 h-6 rounded-full object-cover" />
-          ) : (
-            <div className="w-6 h-6 rounded-full bg-[#EFE9DC] flex items-center justify-center text-[#211D17] font-bold text-[10px]">
-              {ad.vendor.companyName.charAt(0)}
-            </div>
-          )}
-          <span className="text-[12px] font-medium text-[#59524A]">
-            {ad.vendor.companyName}
-          </span>
-        </div>
+        {ad.vendor && (
+          <div className="flex items-center gap-2 pt-3 border-t border-[#D6CFC0]">
+            {ad.vendor.logoUrl ? (
+              <img src={ad.vendor.logoUrl} alt={ad.vendor.companyName} className="w-6 h-6 rounded-full object-cover" />
+            ) : (
+              <div className="w-6 h-6 rounded-full bg-[#EFE9DC] flex items-center justify-center text-[#211D17] font-bold text-[10px]">
+                {ad.vendor.companyName.charAt(0)}
+              </div>
+            )}
+            <span className="text-[12px] font-medium text-[#59524A]">
+              {ad.vendor.companyName}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

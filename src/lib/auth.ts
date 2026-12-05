@@ -2,49 +2,6 @@ import { User, UserRole } from '@/types';
 import { AuthService } from './services/auth.service';
 import { UserModel } from './models/user.model';
 
-export const INITIAL_USERS: User[] = [
-  {
-    id: 'usr-citizen-1',
-    name: 'Aayush Shrestha',
-    email: 'citizen@lalitpur.gov.np',
-    role: 'user',
-    createdAt: '2026-01-10T00:00:00.000Z'
-  },
-  {
-    id: 'usr-admin-1',
-    name: 'Er. Rajesh Maharjan',
-    email: 'officer@lalitpur.gov.np',
-    role: 'municipality_admin',
-    organizationName: 'Lalitpur Sanitation Dept',
-    registrationNumber: 'GOV-LPT-001',
-    createdAt: '2026-01-01T00:00:00.000Z'
-  },
-  {
-    id: 'usr-ngo-1',
-    name: 'Sujata Thapa',
-    email: 'ngo@cleanworld.org',
-    role: 'ngo',
-    organizationName: 'Himalayan Climate Alliance',
-    registrationNumber: 'NGO-LPT-2026-042',
-    createdAt: '2026-01-15T00:00:00.000Z'
-  },
-  {
-    id: 'usr-superadmin-1',
-    name: 'System Administrator',
-    email: 'superadmin@PublicCare.np',
-    role: 'superadmin',
-    createdAt: '2026-01-01T00:00:00.000Z'
-  },
-  {
-    id: 'usr-vendor-1',
-    name: 'Ram Shrestha',
-    email: 'vendor@cleanlalitpur.com',
-    role: 'vendor',
-    organizationName: 'Clean Lalitpur Pvt Ltd',
-    createdAt: '2026-02-01T00:00:00.000Z'
-  }
-];
-
 class AuthSessionFacade {
   public async login(email: string, password: string) {
     return await AuthService.login(email, password);
@@ -67,8 +24,7 @@ class AuthSessionFacade {
   }
 
   public async getUsers(): Promise<User[]> {
-    const list = await UserModel.getAll();
-    return list.length > 0 ? list : INITIAL_USERS;
+    return await UserModel.getAll();
   }
 }
 

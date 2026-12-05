@@ -7,7 +7,7 @@ import Navbar from '@/components/Navbar';
 import NearbyVendorsPanel from '@/components/NearbyVendorsPanel';
 import ExportButton from '@/components/ExportButton';
 import PageLoadingScreen from '@/components/PageLoadingScreen';
-import { Issue, IssueStatus, StatsSummary, User, Tender } from '@/types';
+import { Issue, IssueStatus, StatsSummary, User, Tender, TenderStatus } from '@/types';
 import { Building2, AlertTriangle, CheckCircle2, Clock, ShieldCheck, Filter, Send, MapPin, Lock, LogIn, Download, FileText, TrendingUp, BarChart3, Store, Bell } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell, ResponsiveContainer, Legend } from 'recharts';
 
@@ -42,6 +42,8 @@ export default function AdminDashboard() {
   const [submitting, setSubmitting] = useState(false);
 
   const [tenders, setTenders] = useState<Tender[]>([]);
+  const [tenderError, setTenderError] = useState<string | null>(null);
+  const [busyTenderId, setBusyTenderId] = useState<string | null>(null);
   const [showVendorsFor, setShowVendorsFor] = useState<Issue | null>(null);
 
   const fetchIssues = async () => {
@@ -53,7 +55,7 @@ export default function AdminDashboard() {
       if (data.success) {
         setIssues(data.data);
         setStats(data.stats);
-        if (data.currentUser && (data.currentUser.role === 'municipality_admin' || data.currentUser.role === 'superadmin')) {
+        if (data.currentUser && (data.currentUser.role === 'admin' || data.currentUser.role === 'municipality_admin' || data.currentUser.role === 'superadmin')) {
           setCurrentUser(data.currentUser);
         } else {
           router.push('/login');
@@ -73,10 +75,13 @@ export default function AdminDashboard() {
     try {
       const res = await fetch('/api/v1/tenders');
       const data = await res.json();
-      if (data.success) {
-        setTenders(data.data);
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to load vendor tenders.');
       }
+      setTenders(Array.isArray(data.data) ? data.data : []);
+      setTenderError(null);
     } catch (err) {
+      setTenderError(err instanceof Error ? err.message : 'Failed to load vendor tenders.');
       console.error('Failed to load tenders', err);
     }
   };
@@ -115,16 +120,24 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleTenderAction = async (tenderId: string, status: 'ACCEPTED' | 'REJECTED', responseNotes?: string) => {
+  const handleTenderAction = async (tenderId: string, status: TenderStatus, responseNotes?: string) => {
+    setBusyTenderId(tenderId);
     try {
-      await fetch(`/api/v1/tenders/${tenderId}`, {
+      const res = await fetch(`/api/v1/tenders/${tenderId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status, responseNotes })
       });
-      fetchTenders();
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to update tender.');
+      }
+      await fetchTenders();
+      if (status === 'IN_PROGRESS' || status === 'COMPLETED') await fetchIssues();
     } catch (err) {
-      console.error('Error updating tender', err);
+      setTenderError(err instanceof Error ? err.message : 'Failed to update tender.');
+    } finally {
+      setBusyTenderId(null);
     }
   };
 
@@ -132,7 +145,7 @@ export default function AdminDashboard() {
     return <PageLoadingScreen isLoading={true} subtitle="Verifying Sanitation Officer Access…" />;
   }
 
-  if (!currentUser || (currentUser.role !== 'municipality_admin' && currentUser.role !== 'superadmin')) {
+  if (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'municipality_admin' && currentUser.role !== 'superadmin')) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#FAF8F4', color: '#211D17', fontFamily: 'var(--font-body)' }}>
         <Navbar />
@@ -529,7 +542,9 @@ export default function AdminDashboard() {
                 Vendor Tender Proposals
               </h3>
 
-              {tenders.length === 0 ? (
+              {tenderError ? (
+                <p role="alert" style={{ textAlign: 'center', padding: '48px 0', color: '#8C2A22' }}>{tenderError}</p>
+              ) : tenders.length === 0 ? (
                 <p style={{ textAlign: 'center', padding: '48px 0', color: '#59524A' }}>No tenders submitted yet.</p>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -564,6 +579,18 @@ export default function AdminDashboard() {
                         {tender.proposalText}
                       </p>
 
+                      {tender.progressNotes && (
+                        <div style={{ fontSize: '14px', color: '#59524A', marginBottom: '16px', lineHeight: 1.6, backgroundColor: '#F0F7F3', padding: '16px', borderRadius: '8px', border: '1px solid #B8D8CD' }}>
+                          <strong style={{ color: '#0F6E64' }}>Vendor progress:</strong> {tender.progressNotes}
+                        </div>
+                      )}
+
+                      {tender.workStartedAt && (
+                        <p style={{ fontSize: '13px', color: '#59524A', marginBottom: '16px' }}>
+                          Dispatch started {new Date(tender.workStartedAt).toLocaleString()} · {tender.estimatedDays} day estimate
+                        </p>
+                      )}
+
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <div style={{ display: 'flex', gap: '24px', fontSize: '14px' }}>
                           <span style={{ color: '#59524A' }}>💰 <strong style={{ color: '#211D17' }}>Rs. {tender.estimatedCostNpr?.toLocaleString()}</strong></span>
@@ -572,18 +599,38 @@ export default function AdminDashboard() {
                         {tender.status === 'SUBMITTED' && (
                           <div style={{ display: 'flex', gap: '10px' }}>
                             <button
-                              onClick={() => handleTenderAction(tender.id, 'ACCEPTED', 'Approved by municipal admin')}
+                              disabled={busyTenderId === tender.id}
+                              onClick={() => handleTenderAction(tender.id, 'ACCEPTED', 'Approved by municipal officer')}
                               style={{ padding: '8px 18px', borderRadius: '6px', backgroundColor: '#0F6E64', color: '#FFFFFF', fontSize: '13px', fontWeight: 600, border: 'none', cursor: 'pointer' }}
                             >
                               Accept
                             </button>
                             <button
-                              onClick={() => handleTenderAction(tender.id, 'REJECTED', 'Rejected by municipal admin')}
+                              disabled={busyTenderId === tender.id}
+                              onClick={() => handleTenderAction(tender.id, 'REJECTED', 'Rejected by municipal officer')}
                               style={{ padding: '8px 18px', borderRadius: '6px', backgroundColor: 'transparent', color: '#B3261E', fontSize: '13px', fontWeight: 600, border: '1px solid #B3261E', cursor: 'pointer' }}
                             >
                               Reject
                             </button>
                           </div>
+                        )}
+                        {tender.status === 'ACCEPTED' && (
+                          <button
+                            disabled={busyTenderId === tender.id}
+                            onClick={() => handleTenderAction(tender.id, 'IN_PROGRESS')}
+                            style={{ padding: '8px 18px', borderRadius: '6px', backgroundColor: '#0F6E64', color: '#FFFFFF', fontSize: '13px', fontWeight: 600, border: 'none', cursor: 'pointer' }}
+                          >
+                            Start Dispatch
+                          </button>
+                        )}
+                        {tender.status === 'COMPLETION_SUBMITTED' && (
+                          <button
+                            disabled={busyTenderId === tender.id}
+                            onClick={() => handleTenderAction(tender.id, 'COMPLETED', 'Completion verified by municipal officer')}
+                            style={{ padding: '8px 18px', borderRadius: '6px', backgroundColor: '#157F4A', color: '#FFFFFF', fontSize: '13px', fontWeight: 600, border: 'none', cursor: 'pointer' }}
+                          >
+                            Verify Completion
+                          </button>
                         )}
                       </div>
                     </div>

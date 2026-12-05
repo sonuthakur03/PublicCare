@@ -1,24 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { verifyToken } from '@/lib/jwt';
-import { IssueCategory, IssueStatus, User } from '@/types';
+import { getAuthenticatedUser } from '@/lib/api-auth';
+import { rateLimit } from '@/lib/rate-limit';
+import { IssueCategory, IssueStatus } from '@/types';
 
-function getAuthenticatedUser(request: NextRequest): User | null {
-  const token = request.cookies.get('cp_access_token')?.value || 
-                request.headers.get('authorization')?.replace('Bearer ', '');
-  if (!token) return null;
-  
-  const payload = verifyToken(token);
-  if (!payload) return null;
+const ISSUE_CATEGORIES: IssueCategory[] = [
+  'GARBAGE_DUMP',
+  'SEWAGE_OVERFLOW',
+  'WATER_CONTAMINATION',
+  'ILLEGAL_DUMPING',
+  'PUBLIC_TOILET',
+  'DEAD_ANIMAL',
+  'OTHER',
+];
 
-  return {
-    id: payload.userId,
-    name: payload.name,
-    email: payload.email,
-    role: payload.role as any,
-    createdAt: new Date().toISOString()
-  };
-}
+const ISSUE_STATUSES: IssueStatus[] = ['REPORTED', 'CRITICAL', 'IN_PROGRESS', 'RESOLVED'];
 
 // GET /api/v1/issues
 export async function GET(request: NextRequest) {
@@ -30,6 +26,14 @@ export async function GET(request: NextRequest) {
     const latStr = searchParams.get('lat');
     const lngStr = searchParams.get('lng');
     const radiusStr = searchParams.get('radius');
+
+    if (status && !ISSUE_STATUSES.includes(status)) {
+      return NextResponse.json({ error: 'Invalid issue status filter.' }, { status: 400 });
+    }
+
+    if (category && !ISSUE_CATEGORIES.includes(category)) {
+      return NextResponse.json({ error: 'Invalid issue category filter.' }, { status: 400 });
+    }
 
     // NGO API Key verification if provided
     const apiKeyHeader = request.headers.get('x-api-key');
@@ -44,17 +48,38 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const currentUser = getAuthenticatedUser(request);
+    const currentUser = await getAuthenticatedUser(request);
     let issues = await db.getIssues(currentUser, {
       status: status || undefined,
       category: category || undefined,
       query
     });
 
-    if (latStr && lngStr && radiusStr) {
-      const lat = parseFloat(latStr);
-      const lng = parseFloat(lngStr);
-      const radius = parseFloat(radiusStr);
+    if (latStr || lngStr || radiusStr) {
+      if (!latStr || !lngStr || !radiusStr) {
+        return NextResponse.json(
+          { error: 'lat, lng, and radius must be provided together.' },
+          { status: 400 }
+        );
+      }
+
+      const lat = Number(latStr);
+      const lng = Number(lngStr);
+      const radius = Number(radiusStr);
+
+      if (
+        !Number.isFinite(lat) ||
+        lat < -90 ||
+        lat > 90 ||
+        !Number.isFinite(lng) ||
+        lng < -180 ||
+        lng > 180 ||
+        !Number.isFinite(radius) ||
+        radius <= 0 ||
+        radius > 100
+      ) {
+        return NextResponse.json({ error: 'Invalid geographic filter values.' }, { status: 400 });
+      }
       
       const toRad = (v: number) => (v * Math.PI) / 180;
       const haversine = (lat1: number, lng1: number, lat2: number, lng2: number) => {
@@ -69,6 +94,19 @@ export async function GET(request: NextRequest) {
     }
 
     const stats = await db.getStatsSummary();
+
+    const canViewReporterContact =
+      Boolean(keyInfo) ||
+      currentUser?.role === 'municipality_admin' ||
+      currentUser?.role === 'superadmin';
+
+    if (!canViewReporterContact) {
+      issues = issues.map((issue) => {
+        const sanitized = { ...issue };
+        delete sanitized.reporterContact;
+        return sanitized;
+      });
+    }
 
     return NextResponse.json({
       success: true,
@@ -89,7 +127,7 @@ export async function GET(request: NextRequest) {
 // POST /api/v1/issues - POLP Enforcement: Requires authenticated user session
 export async function POST(request: NextRequest) {
   try {
-    const currentUser = getAuthenticatedUser(request);
+    const currentUser = await getAuthenticatedUser(request);
     if (!currentUser) {
       return NextResponse.json(
         { error: 'UNAUTHORIZED: You must be signed in as a registered citizen to report issues.' },
@@ -97,26 +135,71 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const issueLimit = rateLimit(`issue-create:${currentUser.id}`, 10, 60 * 60 * 1000);
+    if (!issueLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many issue reports. Please try again later.' },
+        { status: 429, headers: { 'Retry-After': String(issueLimit.retryAfterSeconds) } }
+      );
+    }
+
     const body = await request.json();
     const { title, category, description, locationLat, locationLng, address, imageUrl, reporterName, reporterContact } = body;
 
-    if (!title || !category || !description || locationLat === undefined || locationLng === undefined || !address) {
+    const lat = Number(locationLat);
+    const lng = Number(locationLng);
+
+    if (
+      typeof title !== 'string' ||
+      title.trim().length < 5 ||
+      title.trim().length > 200 ||
+      !ISSUE_CATEGORIES.includes(category) ||
+      typeof description !== 'string' ||
+      description.trim().length < 10 ||
+      description.trim().length > 5000 ||
+      typeof address !== 'string' ||
+      address.trim().length < 3 ||
+      address.trim().length > 300 ||
+      !Number.isFinite(lat) ||
+      lat < -90 ||
+      lat > 90 ||
+      !Number.isFinite(lng) ||
+      lng < -180 ||
+      lng > 180
+    ) {
       return NextResponse.json(
-        { error: 'Missing required fields: title, category, description, locationLat, locationLng, address' },
+        { error: 'Invalid issue data. Provide a title, valid category, description, address, and coordinates.' },
         { status: 400 }
       );
     }
 
+    let safeImageUrl: string | undefined;
+    if (typeof imageUrl === 'string' && imageUrl.trim()) {
+      try {
+        const parsed = new URL(imageUrl);
+        if (parsed.protocol !== 'https:') throw new Error('not https');
+        safeImageUrl = parsed.toString();
+      } catch {
+        return NextResponse.json({ error: 'Image URL must be a valid HTTPS URL.' }, { status: 400 });
+      }
+    }
+
     const newIssue = await db.createIssue(currentUser, {
-      title,
+      title: title.trim(),
       category,
-      description,
-      locationLat: Number(locationLat),
-      locationLng: Number(locationLng),
-      address,
-      imageUrl,
-      reporterName: reporterName || currentUser.name,
-      reporterContact: reporterContact || currentUser.email
+      description: description.trim(),
+      locationLat: lat,
+      locationLng: lng,
+      address: address.trim(),
+      imageUrl: safeImageUrl,
+      reporterName:
+        typeof reporterName === 'string' && reporterName.trim()
+          ? reporterName.trim().slice(0, 120)
+          : currentUser.name,
+      reporterContact:
+        typeof reporterContact === 'string' && reporterContact.trim()
+          ? reporterContact.trim().slice(0, 254)
+          : currentUser.email
     });
 
     return NextResponse.json(

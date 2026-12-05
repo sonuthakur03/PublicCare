@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import PageLoadingScreen from '@/components/PageLoadingScreen';
+import { AdPlacement } from '@/types';
 import { Megaphone, Plus, Eye, MousePointer2, AlertTriangle, Play, Pause, Trash2, Upload } from 'lucide-react';
 
 export default function VendorAdsPage() {
@@ -13,7 +14,7 @@ export default function VendorAdsPage() {
   const [ads, setAds] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [newAd, setNewAd] = useState({ title: '', description: '', imageUrl: '', linkUrl: '', placement: 'FEED' });
+  const [newAd, setNewAd] = useState({ title: '', description: '', imageUrl: '', linkUrl: '', placement: 'FEED' as AdPlacement });
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
@@ -83,14 +84,20 @@ export default function VendorAdsPage() {
         body: formData,
       });
       const data = await res.json();
-      if (data.success) {
-        setNewAd(prev => ({ ...prev, imageUrl: data.url }));
-      } else {
-        alert('Upload failed: ' + data.error);
+      if (!res.ok || !data.success) {
+        alert('Upload failed: ' + (data.error || 'Please try again.'));
+        return;
       }
+
+      const imageUrl = data.imageUrl || data.cloudinaryUrl;
+      if (typeof imageUrl !== 'string' || !imageUrl) {
+        throw new Error('The upload completed without returning an image URL.');
+      }
+
+      setNewAd(prev => ({ ...prev, imageUrl }));
     } catch (err) {
       console.error('Error uploading file:', err);
-      alert('Error uploading file');
+      alert(err instanceof Error ? err.message : 'Error uploading file. Please try again.');
     } finally {
       setUploading(false);
     }
@@ -239,7 +246,7 @@ export default function VendorAdsPage() {
                   </div>
                 ) : (
                   <div style={{ position: 'relative' }}>
-                    <input type="file" accept="image/*" onChange={handleFileUpload} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px dashed var(--outline-variant)', backgroundColor: 'var(--surface-container-lowest)', cursor: 'pointer' }} disabled={uploading} />
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFileUpload} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px dashed var(--outline-variant)', backgroundColor: 'var(--surface-container-lowest)', cursor: 'pointer' }} disabled={uploading} />
                     {uploading && <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontWeight: 'bold', color: 'var(--primary)' }}>Uploading...</div>}
                   </div>
                 )}
@@ -250,15 +257,21 @@ export default function VendorAdsPage() {
               </div>
               <div>
                 <label style={{ display: 'block', marginBottom: '8px', color: 'var(--on-surface)', fontWeight: 'bold', fontSize: '14px' }}>Placement</label>
-                <select value={newAd.placement} onChange={e => setNewAd({...newAd, placement: e.target.value})} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid var(--outline-variant)', backgroundColor: 'var(--surface)' }}>
-                  <option value="FEED">News Feed</option>
-                  <option value="SIDEBAR">Sidebar</option>
-                  <option value="BANNER">Banner</option>
+                <select value={newAd.placement} onChange={e => setNewAd({...newAd, placement: e.target.value as AdPlacement})} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid var(--outline-variant)', backgroundColor: 'var(--surface)' }}>
+                  <option value="FEED">News Feed — shown in the main issue stream</option>
+                  <option value="SIDEBAR">Sidebar — shown beside the issue stream</option>
+                  <option value="BANNER">Banner — shown above the community feed</option>
+                  <option value="ALL">All placements — eligible for all three positions</option>
                 </select>
+                <p style={{ marginTop: '6px', fontSize: '12px', color: 'var(--on-surface-variant)' }}>
+                  Ads appear after administrator approval and while their campaign dates are active.
+                </p>
               </div>
               <div style={{ display: 'flex', gap: '16px', marginTop: '16px' }}>
                 <button type="button" onClick={() => setShowModal(false)} style={{ flex: 1, padding: '12px', borderRadius: '6px', border: '1px solid var(--outline-variant)', backgroundColor: 'transparent', cursor: 'pointer', fontWeight: 'bold' }}>Cancel</button>
-                <button type="submit" style={{ flex: 1, padding: '12px', borderRadius: '6px', border: 'none', backgroundColor: 'var(--primary)', color: 'var(--on-primary)', cursor: 'pointer', fontWeight: 'bold' }}>Submit Ad</button>
+                <button type="submit" disabled={uploading} style={{ flex: 1, padding: '12px', borderRadius: '6px', border: 'none', backgroundColor: 'var(--primary)', color: 'var(--on-primary)', cursor: uploading ? 'wait' : 'pointer', fontWeight: 'bold', opacity: uploading ? 0.6 : 1 }}>
+                  {uploading ? 'Uploading image…' : 'Submit Ad'}
+                </button>
               </div>
             </form>
           </div>

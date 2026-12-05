@@ -1,17 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyToken } from '@/lib/jwt';
+import { authorize } from '@/lib/api-auth';
 import { UserModel } from '@/lib/models/user.model';
 import { VendorModel } from '@/lib/models/vendor.model';
 import { AdModel } from '@/lib/models/ad.model';
 import { TenderModel } from '@/lib/models/tender.model';
 import { IssueModel } from '@/lib/models/issue.model';
+import { UserRole } from '@/types';
+
+const VALID_ROLES: UserRole[] = [
+  'user',
+  'municipality_admin',
+  'ngo',
+  'vendor',
+  'superadmin',
+];
 
 export async function GET(request: NextRequest) {
   try {
-    const token = request.cookies.get('cp_access_token')?.value || request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const payload = verifyToken(token);
-    if (!payload || payload.role !== 'superadmin') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const auth = await authorize(request, ['superadmin']);
+    if (!auth.user) return auth.error;
 
     const users = await UserModel.getAll();
     const usersByRole = users.reduce((acc: Record<string, number>, user: any) => {
@@ -86,10 +93,8 @@ export async function GET(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const token = request.cookies.get('cp_access_token')?.value || request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const payload = verifyToken(token);
-    if (!payload || payload.role !== 'superadmin') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const auth = await authorize(request, ['superadmin']);
+    if (!auth.user) return auth.error;
 
     const body = await request.json();
     const { action, targetId, newRole } = body;
@@ -99,11 +104,23 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (action === 'UPDATE_ROLE') {
+      if (!VALID_ROLES.includes(newRole)) {
+        return NextResponse.json({ error: 'Invalid role.' }, { status: 400 });
+      }
+
+      if (targetId === auth.user.id && newRole !== 'superadmin') {
+        return NextResponse.json({ error: 'You cannot demote your own superadmin account.' }, { status: 400 });
+      }
+
       const updatedUser = await UserModel.updateRole(targetId, newRole);
       return NextResponse.json({ success: true, user: updatedUser }, { status: 200 });
     }
 
     if (action === 'DELETE_USER') {
+      if (targetId === auth.user.id) {
+        return NextResponse.json({ error: 'You cannot delete your own account.' }, { status: 400 });
+      }
+
       const deleted = await UserModel.delete(targetId);
       if (deleted) {
          return NextResponse.json({ success: true, message: 'User deleted' }, { status: 200 });

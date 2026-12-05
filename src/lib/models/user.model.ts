@@ -18,21 +18,9 @@ export const UserModel = {
   async findByEmail(email: string): Promise<(User & { passwordHash: string }) | null> {
     try {
       const normalized = email.toLowerCase().trim();
-      let found = await prisma.user.findFirst({
+      const found = await prisma.user.findFirst({
         where: { email: { equals: normalized, mode: 'insensitive' } }
       });
-
-      // Handle superadmin email alias between publiccare.np and civicpulse.np
-      if (!found && normalized.includes('superadmin@')) {
-        found = await prisma.user.findFirst({
-          where: {
-            OR: [
-              { email: { equals: 'superadmin@publiccare.np', mode: 'insensitive' } },
-              { email: { equals: 'superadmin@civicpulse.np', mode: 'insensitive' } }
-            ]
-          }
-        });
-      }
 
       if (!found) return null;
       return {
@@ -40,7 +28,7 @@ export const UserModel = {
         passwordHash: found.passwordHash
       };
     } catch (err) {
-      console.warn('Prisma findByEmail fallback:', err);
+      console.warn('Prisma findByEmail failed:', err);
       return null;
     }
   },

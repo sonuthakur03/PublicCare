@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { NgoApiKey, User } from '@/types';
 import { prisma } from '../prisma';
 
@@ -35,7 +36,8 @@ export const NgoModel = {
       throw new Error('FORBIDDEN: Only registered NGO accounts or Admins can generate NGO API keys.');
     }
 
-    const keyString = `cp_lpt_${orgName.toLowerCase().replace(/[^a-z0-9]/g, '')}_${Math.random().toString(36).substring(2, 10)}`;
+    const slug = orgName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'ngo';
+    const keyString = `cp_lpt_${slug}_${randomBytes(24).toString('hex')}`;
     const cost = tier === 'ENTERPRISE' ? 5000 : 0;
 
     const created = await prisma.ngoApiKey.create({

@@ -16,7 +16,17 @@ export async function GET(request: NextRequest) {
     const lng = parseFloat(lngStr);
     const radius = radiusStr ? parseFloat(radiusStr) : 10; // Default 10km
 
-    if (isNaN(lat) || isNaN(lng) || isNaN(radius)) {
+    if (
+      !Number.isFinite(lat) ||
+      lat < -90 ||
+      lat > 90 ||
+      !Number.isFinite(lng) ||
+      lng < -180 ||
+      lng > 180 ||
+      !Number.isFinite(radius) ||
+      radius <= 0 ||
+      radius > 100
+    ) {
       return NextResponse.json({ error: 'Invalid coordinates or radius' }, { status: 400 });
     }
 

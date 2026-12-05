@@ -1,25 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyToken } from '@/lib/jwt';
+import { authorize } from '@/lib/api-auth';
 import { IssueModel } from '@/lib/models/issue.model';
 import { VendorModel } from '@/lib/models/vendor.model';
 import { TenderModel } from '@/lib/models/tender.model';
 
+const VALID_REPORT_TYPES = ['issues_summary', 'vendor_performance', 'full_report'];
+
 export async function POST(request: NextRequest) {
   try {
-    const token = request.cookies.get('cp_access_token')?.value || request.headers.get('authorization')?.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const payload = verifyToken(token);
-    if (!payload || (payload.role !== 'municipality_admin' && payload.role !== 'superadmin')) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await authorize(request, ['municipality_admin', 'superadmin']);
+    if (!auth.user) return auth.error;
 
     const body = await request.json();
     const { reportType } = body;
 
+    if (!VALID_REPORT_TYPES.includes(reportType)) {
+      return NextResponse.json({ error: 'Invalid report type.' }, { status: 400 });
+    }
+
     const data: any = {
       reportType,
       generatedAt: new Date().toISOString(),
-      generatedBy: payload.name
+      generatedBy: auth.user.name
     };
 
     if (reportType === 'issues_summary' || reportType === 'full_report') {

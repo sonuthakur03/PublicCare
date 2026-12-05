@@ -27,12 +27,34 @@ export const AdModel = {
     };
   },
 
-  async getAll(filters?: { vendorId?: string; placement?: string; isActive?: boolean; isApproved?: boolean }): Promise<Ad[]> {
+  async getAll(filters?: {
+    vendorId?: string;
+    placement?: string | string[];
+    isActive?: boolean;
+    isApproved?: boolean;
+    activeAt?: Date;
+  }): Promise<Ad[]> {
     const where: any = {};
     if (filters?.vendorId) where.vendorId = filters.vendorId;
-    if (filters?.placement) where.placement = filters.placement;
+    if (filters?.placement) {
+      where.placement = Array.isArray(filters.placement)
+        ? { in: filters.placement }
+        : filters.placement;
+    }
     if (filters?.isActive !== undefined) where.isActive = filters.isActive;
     if (filters?.isApproved !== undefined) where.isApproved = filters.isApproved;
+    if (filters?.activeAt) {
+      where.startDate = { lte: filters.activeAt };
+      where.AND = [
+        {
+          OR: [
+            { endDate: null },
+            { endDate: { gte: filters.activeAt } },
+          ],
+        },
+        { vendor: { isApproved: true } },
+      ];
+    }
 
     const list = await prisma.ad.findMany({
       where,
@@ -45,23 +67,12 @@ export const AdModel = {
   },
 
   async getActive(placement?: AdPlacement): Promise<Ad[]> {
-    const where: any = { isActive: true, isApproved: true };
-    if (placement) where.placement = placement;
-    
-    // Also check endDate if applicable
-    where.OR = [
-      { endDate: null },
-      { endDate: { gt: new Date() } }
-    ];
-
-    const list = await prisma.ad.findMany({
-      where,
-      include: {
-        vendor: { select: { id: true, companyName: true, logoUrl: true, businessType: true } }
-      },
-      orderBy: { createdAt: 'desc' }
+    return this.getAll({
+      placement: placement && placement !== 'ALL' ? [placement, 'ALL'] : placement,
+      isActive: true,
+      isApproved: true,
+      activeAt: new Date(),
     });
-    return list.map((a: any) => this.toType(a));
   },
 
   async getById(id: string): Promise<Ad | null> {

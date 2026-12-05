@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import CivicMap from '@/components/CivicMap';
+import AssignedVendorProgress from '@/components/AssignedVendorProgress';
 import { Issue } from '@/types';
 import { MapPin, Calendar, ThumbsUp, AlertTriangle, CheckCircle2, Clock, ArrowLeft, Share2, Flame, Building2, UserCheck, ShieldCheck } from 'lucide-react';
 
@@ -182,6 +183,8 @@ export default function IssueDetailPage() {
               </div>
 
             </div>
+
+            {issue.assignedTender && <AssignedVendorProgress assignment={issue.assignedTender} />}
 
             {/* Resolution Log (if in progress or resolved) */}
             {issue.resolutionNotes && (

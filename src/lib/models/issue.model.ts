@@ -1,5 +1,7 @@
-import { Issue, IssueCategory, IssueStatus, StatsSummary, User } from '@/types';
+import { Issue, IssueCategory, IssueStatus, PublicAssignedTender, StatsSummary, User } from '@/types';
 import { prisma } from '../prisma';
+
+const publicAssignmentStatuses = ['ACCEPTED', 'IN_PROGRESS', 'COMPLETION_SUBMITTED', 'COMPLETED'];
 
 export const IssueModel = {
   // Convert DB issue record to Issue type from @/types
@@ -7,6 +9,8 @@ export const IssueModel = {
     const hasVoted = Boolean(
       userId && record.votes && record.votes.some((v: any) => v.userId === userId)
     );
+    const assignedTender =
+      record.tenders?.find((tender: any) => tender.status !== 'ACCEPTED') ?? record.tenders?.[0];
 
     return {
       id: record.id,
@@ -26,7 +30,19 @@ export const IssueModel = {
       resolutionNotes: record.resolutionNotes || undefined,
       reporterName: record.reporterName || undefined,
       reporterContact: record.reporterContact || undefined,
-      hasVotedByCurrentUser: hasVoted
+      hasVotedByCurrentUser: hasVoted,
+      assignedTender: assignedTender
+        ? {
+            vendorName: assignedTender.vendor.companyName,
+            vendorBusinessType: assignedTender.vendor.businessType,
+            status: assignedTender.status,
+            estimatedDays: assignedTender.estimatedDays,
+            workStartedAt: assignedTender.workStartedAt?.toISOString(),
+            progressNotes: assignedTender.progressNotes || undefined,
+            progressUpdatedAt: assignedTender.progressUpdatedAt?.toISOString(),
+            completedAt: assignedTender.completedAt?.toISOString(),
+          } satisfies PublicAssignedTender
+        : undefined
     };
   },
 
@@ -45,7 +61,14 @@ export const IssueModel = {
 
       const list = await prisma.issue.findMany({
         where,
-        include: { votes: user ? { where: { userId: user.id } } : false },
+        include: {
+          votes: user ? { where: { userId: user.id } } : false,
+          tenders: {
+            where: { status: { in: publicAssignmentStatuses } },
+            include: { vendor: { select: { companyName: true, businessType: true } } },
+            orderBy: { submittedAt: 'desc' },
+          },
+        },
         orderBy: [{ netUpvotes: 'desc' }, { createdAt: 'desc' }]
       });
 
@@ -60,7 +83,14 @@ export const IssueModel = {
     try {
       const found = await prisma.issue.findUnique({
         where: { id },
-        include: { votes: user ? { where: { userId: user.id } } : false }
+        include: {
+          votes: user ? { where: { userId: user.id } } : false,
+          tenders: {
+            where: { status: { in: publicAssignmentStatuses } },
+            include: { vendor: { select: { companyName: true, businessType: true } } },
+            orderBy: { submittedAt: 'desc' },
+          },
+        }
       });
       if (!found) return null;
       return this.toType(found, user?.id);
@@ -219,14 +249,15 @@ export const IssueModel = {
         totalEstimatedCostNpr: 145000
       };
     } catch (err) {
+      console.error('Failed to load issue statistics:', err);
       return {
-        totalIssues: 6,
-        criticalIssues: 2,
-        inProgressIssues: 1,
-        resolvedIssues: 1,
-        resolutionRate: 17,
-        avgResolutionDays: 1.8,
-        totalEstimatedCostNpr: 145000
+        totalIssues: 0,
+        criticalIssues: 0,
+        inProgressIssues: 0,
+        resolvedIssues: 0,
+        resolutionRate: 0,
+        avgResolutionDays: 0,
+        totalEstimatedCostNpr: 0
       };
     }
   }

@@ -4,6 +4,7 @@ import React, { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import PageLoadingScreen from '@/components/PageLoadingScreen';
+import AssignedVendorProgress from '@/components/AssignedVendorProgress';
 import { FileText, Plus, CheckCircle, Clock, XCircle, AlertTriangle, Flame, Tag, ArrowRight } from 'lucide-react';
 
 function VendorTendersContent() {
@@ -17,6 +18,9 @@ function VendorTendersContent() {
   const [issues, setIssues] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [progressDrafts, setProgressDrafts] = useState<Record<string, string>>({});
+  const [progressError, setProgressError] = useState('');
+  const [savingProgressId, setSavingProgressId] = useState<string | null>(null);
   
   const [newTender, setNewTender] = useState({ issueId: preSelectedIssueId || '', proposal: '', cost: '', timeline: '' });
 
@@ -85,6 +89,34 @@ function VendorTendersContent() {
       }
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  const handleProgressAction = async (tenderId: string, status: 'IN_PROGRESS' | 'COMPLETION_SUBMITTED') => {
+    const progressNotes = (progressDrafts[tenderId] ?? tenders.find(tender => tender.id === tenderId)?.progressNotes ?? '').trim();
+    if (!progressNotes) {
+      setProgressError('Add a progress note before saving or submitting completion.');
+      return;
+    }
+
+    setSavingProgressId(tenderId);
+    setProgressError('');
+    try {
+      const res = await fetch(`/api/v1/tenders/${tenderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, progressNotes }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to save work progress.');
+      }
+      setTenders(current => current.map(tender => tender.id === tenderId ? data.tender : tender));
+      setProgressDrafts(current => ({ ...current, [tenderId]: progressNotes }));
+    } catch (err) {
+      setProgressError(err instanceof Error ? err.message : 'Failed to save work progress.');
+    } finally {
+      setSavingProgressId(null);
     }
   };
 
@@ -213,7 +245,7 @@ function VendorTendersContent() {
 
         {/* Tenders List */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          {['ACCEPTED', 'SUBMITTED', 'REJECTED'].map(statusGroup => {
+          {['ACCEPTED', 'IN_PROGRESS', 'COMPLETION_SUBMITTED', 'COMPLETED', 'SUBMITTED', 'REJECTED'].map(statusGroup => {
             const groupTenders = tenders.filter(t => t.status === statusGroup);
             if (groupTenders.length === 0) return null;
 
@@ -221,7 +253,8 @@ function VendorTendersContent() {
               <section key={statusGroup} style={{ backgroundColor: 'var(--surface-container-lowest)', padding: '32px', borderRadius: '12px', border: '1px solid var(--outline-variant)', boxShadow: 'var(--shadow-level-1)' }}>
                 <h2 style={{ fontSize: '18px', fontFamily: '"Space Grotesk", sans-serif', color: 'var(--on-surface)', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                   {statusGroup === 'ACCEPTED' && <CheckCircle size={20} color="var(--success)" />}
-                  {statusGroup === 'SUBMITTED' && <Clock size={20} color="var(--warning)" />}
+                  {['SUBMITTED', 'IN_PROGRESS', 'COMPLETION_SUBMITTED'].includes(statusGroup) && <Clock size={20} color="var(--warning)" />}
+                  {statusGroup === 'COMPLETED' && <CheckCircle size={20} color="var(--success)" />}
                   {statusGroup === 'REJECTED' && <XCircle size={20} color="var(--error)" />}
                   {statusGroup} TENDERS
                 </h2>
@@ -235,11 +268,67 @@ function VendorTendersContent() {
                           <h3 style={{ fontSize: '16px', fontWeight: 'bold', color: 'var(--on-surface)', marginBottom: '8px' }}>
                             Issue: {issue?.title || `Issue #${tender.issueId}`}
                           </h3>
-                          <p style={{ color: 'var(--on-surface-variant)', fontSize: '14px', marginBottom: '16px' }}>{tender.proposal}</p>
+                          <p style={{ color: 'var(--on-surface-variant)', fontSize: '14px', marginBottom: '16px' }}>{tender.proposalText}</p>
                           <div style={{ display: 'flex', gap: '24px', color: 'var(--on-surface-variant)', fontSize: '14px' }}>
-                            <div><strong style={{ color: 'var(--on-surface)' }}>Cost:</strong> Rs. {tender.cost}</div>
-                            <div><strong style={{ color: 'var(--on-surface)' }}>Timeline:</strong> {tender.timeline}</div>
+                            <div><strong style={{ color: 'var(--on-surface)' }}>Cost:</strong> Rs. {tender.estimatedCostNpr?.toLocaleString()}</div>
+                            <div><strong style={{ color: 'var(--on-surface)' }}>Timeline:</strong> {tender.estimatedDays} days</div>
                           </div>
+                          {tender.status === 'ACCEPTED' && (
+                            <p style={{ marginTop: '12px', color: 'var(--warning)', fontSize: '14px' }}>
+                              Your tender was selected. The timeline begins when the officer starts dispatch.
+                            </p>
+                          )}
+                          {['ACCEPTED', 'IN_PROGRESS', 'COMPLETION_SUBMITTED', 'COMPLETED'].includes(tender.status) && (
+                            <AssignedVendorProgress assignment={{
+                              vendorName: vendor?.companyName || 'Your company',
+                              vendorBusinessType: vendor?.businessType || 'OTHER',
+                              status: tender.status,
+                              estimatedDays: tender.estimatedDays,
+                              workStartedAt: tender.workStartedAt,
+                              progressNotes: tender.progressNotes,
+                              progressUpdatedAt: tender.progressUpdatedAt,
+                              completedAt: tender.completedAt,
+                            }} />
+                          )}
+                          {tender.status === 'IN_PROGRESS' && (
+                            <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                              <label htmlFor={`progress-${tender.id}`} style={{ color: 'var(--on-surface)', fontWeight: 600, fontSize: '14px' }}>
+                                Work completed so far
+                              </label>
+                              <textarea
+                                id={`progress-${tender.id}`}
+                                rows={3}
+                                maxLength={2000}
+                                value={progressDrafts[tender.id] ?? tender.progressNotes ?? ''}
+                                onChange={event => setProgressDrafts(current => ({ ...current, [tender.id]: event.target.value }))}
+                                placeholder="Describe the work completed and what remains."
+                                style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid var(--outline-variant)', backgroundColor: 'var(--surface)' }}
+                              />
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                                <button
+                                  type="button"
+                                  disabled={savingProgressId === tender.id}
+                                  onClick={() => handleProgressAction(tender.id, 'IN_PROGRESS')}
+                                  style={{ padding: '9px 16px', borderRadius: '6px', border: '1px solid var(--primary)', color: 'var(--primary)', backgroundColor: 'transparent', cursor: 'pointer', fontWeight: 600 }}
+                                >
+                                  Save progress
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={savingProgressId === tender.id}
+                                  onClick={() => handleProgressAction(tender.id, 'COMPLETION_SUBMITTED')}
+                                  style={{ padding: '9px 16px', borderRadius: '6px', border: 'none', color: 'var(--on-primary)', backgroundColor: 'var(--primary)', cursor: 'pointer', fontWeight: 600 }}
+                                >
+                                  Submit for officer verification
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                          {tender.status === 'COMPLETION_SUBMITTED' && (
+                            <p style={{ marginTop: '12px', color: 'var(--warning)', fontSize: '14px' }}>
+                              Completion submitted. The issue will be resolved after an officer verifies the work.
+                            </p>
+                          )}
                         </div>
                       </div>
                     );
@@ -258,6 +347,12 @@ function VendorTendersContent() {
           )}
         </div>
       </main>
+
+      {progressError && (
+        <div role="alert" style={{ position: 'fixed', bottom: '20px', right: '20px', maxWidth: '420px', padding: '14px 18px', backgroundColor: '#FBE3E0', color: '#8C2A22', border: '1px solid #B3261E', borderRadius: '8px', zIndex: 60 }}>
+          {progressError}
+        </div>
+      )}
 
       {/* Submit Tender Modal */}
       {showModal && (

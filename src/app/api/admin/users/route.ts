@@ -1,31 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authSession } from '@/lib/auth';
-import { verifyToken } from '@/lib/jwt';
-import { User } from '@/types';
-
-function getAuthenticatedUser(request: NextRequest): User | null {
-  const token = request.cookies.get('cp_access_token')?.value || 
-                request.headers.get('authorization')?.replace('Bearer ', '');
-  if (!token) return null;
-  
-  const payload = verifyToken(token);
-  if (!payload) return null;
-
-  return {
-    id: payload.userId,
-    name: payload.name,
-    email: payload.email,
-    role: payload.role as any,
-    createdAt: new Date().toISOString()
-  };
-}
+import { authorize } from '@/lib/api-auth';
 
 // GET /api/admin/users - List all users (Admin only)
 export async function GET(request: NextRequest) {
-  const currentUser = getAuthenticatedUser(request);
-  if (!currentUser || currentUser.role !== 'municipality_admin') {
-    return NextResponse.json({ error: 'Unauthorized: Admin access required.' }, { status: 403 });
-  }
+  const auth = await authorize(request, ['municipality_admin']);
+  if (!auth.user) return auth.error;
 
   const users = await authSession.getUsers();
   return NextResponse.json({ success: true, count: users.length, data: users });
@@ -34,26 +14,29 @@ export async function GET(request: NextRequest) {
 // POST /api/admin/users - Provision a new Municipality Admin account
 export async function POST(request: NextRequest) {
   try {
-    const currentUser = getAuthenticatedUser(request);
-    
-    if (!currentUser || currentUser.role !== 'municipality_admin') {
-      return NextResponse.json(
-        { error: 'Unauthorized: Only an existing Municipality Admin can create admin users.' },
-        { status: 403 }
-      );
-    }
+    const auth = await authorize(request, ['municipality_admin']);
+    if (!auth.user) return auth.error;
 
     const body = await request.json();
-    const { name, email, password } = body;
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
 
-    if (!name || !email || !password) {
+    if (!name || name.length < 2 || name.length > 120 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !password) {
       return NextResponse.json(
-        { error: 'Missing required fields: name, email, password.' },
+        { error: 'Missing or invalid required fields: name, email, password.' },
         { status: 400 }
       );
     }
 
-    const newAdmin = await authSession.createAdminUser(currentUser.role, { name, email, password });
+    if (password.length < 8 || password.length > 128) {
+      return NextResponse.json(
+        { error: 'Password must be between 8 and 128 characters.' },
+        { status: 400 }
+      );
+    }
+
+    const newAdmin = await authSession.createAdminUser(auth.user.role, { name, email, password });
 
     return NextResponse.json(
       {

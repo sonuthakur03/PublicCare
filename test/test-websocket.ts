@@ -1,10 +1,7 @@
+import 'dotenv/config';
+import { pathToFileURL } from 'node:url';
 import { WebSocket } from 'ws';
-import { PrismaClient } from '@prisma/client';
-import dotenv from 'dotenv';
-import path from 'path';
-
-dotenv.config({ path: path.resolve(process.cwd(), '.env') });
-const prisma = new PrismaClient();
+import { prisma } from '../src/lib/prisma';
 
 export async function runWebSocketTest(): Promise<boolean> {
   console.log('\n--- 🧪 TEST 3: WebSocket Connection, GPS Mapping & DB Message Persistence ---');
@@ -133,6 +130,6 @@ export async function runWebSocketTest(): Promise<boolean> {
   });
 }
 
-if (require.main === module) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   runWebSocketTest().then((pass) => process.exit(pass ? 0 : 1));
 }
